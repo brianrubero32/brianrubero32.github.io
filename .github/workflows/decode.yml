@@ -1,0 +1,34 @@
+name: decode-bundled-images
+on:
+  push:
+    branches: [main]
+    paths: ['**/*.b64']
+concurrency:
+  group: decode-bundled-images
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Decode .b64 files into binaries
+        run: |
+          set -e
+          found=0
+          while IFS= read -r f; do
+            found=1
+            base64 -d "$f" > "${f%.b64}"
+            git rm -q "$f"
+            git add "${f%.b64}"
+          done < <(find . -name '*.b64' -not -path './.git/*')
+          if [ "$found" = "1" ]; then
+            git config user.name "voxtel-demo-bot"
+            git config user.email "info@voxtelventures.com"
+            git commit -m "Decode bundled images"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
