@@ -1,34 +1,41 @@
-name: decode-bundled-images
+name: unpack-bundles
 on:
   push:
     branches: [main]
-    paths: ['**/*.b64']
+    paths: ['_bundles/**', '**/*.b64']
 concurrency:
-  group: decode-bundled-images
+  group: unpack-bundles
   cancel-in-progress: false
 permissions:
   contents: write
 jobs:
-  decode:
+  unpack:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Decode .b64 files into binaries
+      - name: Unpack tarball bundles and decode .b64 files
         run: |
           set -e
-          found=0
+          changed=0
+          for f in _bundles/*.tgz.b64; do
+            [ -e "$f" ] || continue
+            base64 -d "$f" | tar -xz -C .
+            git rm -q "$f"
+            changed=1
+          done
           while IFS= read -r f; do
-            found=1
             base64 -d "$f" > "${f%.b64}"
             git rm -q "$f"
             git add "${f%.b64}"
-          done < <(find . -name '*.b64' -not -path './.git/*')
-          if [ "$found" = "1" ]; then
+            changed=1
+          done < <(find . -name '*.b64' -not -path './.git/*' -not -path './_bundles/*')
+          if [ "$changed" = "1" ]; then
+            git add -A
             git config user.name "voxtel-demo-bot"
             git config user.email "info@voxtelventures.com"
-            git commit -m "Decode bundled images"
+            git commit -m "Unpack demo site bundles"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
